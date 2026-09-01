@@ -25,3 +25,6 @@ htmlcov/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Local planning notes
+/Plan.md
