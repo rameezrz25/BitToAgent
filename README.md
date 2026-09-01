@@ -57,6 +57,12 @@ The command prints `Hello from BitToAgent!`. It uses Python's standard `argparse
 
 To optionally validate a completed milestone on GitHub, open **Actions → Milestone validation → Run workflow**, select the branch and enter the milestone name. The workflow runs only when started manually; the milestone name is a label for the run and does not verify milestone completion. Run tests locally for ongoing changes. The workflow must be present on the default branch before GitHub offers the manual run button.
 
+## Contribution naming
+
+Use a ticket ID and a short action for commit subjects and pull request titles, for example `BTA-137: Clarify Python setup`. For multiple tickets, use `BTA-006, BTA-007: Add local chat`. Use the GitHub issue number in the pull request description, such as `Closes #142`. Git-generated merge and revert messages may use their default format.
+
+A lightweight GitHub Actions check validates pull request titles when a PR is opened, reopened, or edited. It checks the format, not whether the ticket exists or the action accurately describes the changes. Commit subjects are a contributor convention and are not automatically checked. The milestone test workflow remains manual.
+
 ## Local model smoke test
 
 Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
