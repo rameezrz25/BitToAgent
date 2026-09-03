@@ -3,18 +3,16 @@
 import argparse
 import os
 import sys
-from typing import Protocol
-
+from bittoagent.context import estimate_tokens, trim_history
 from bittoagent.errors import ModelError
+from bittoagent.model import ModelClient
+from bittoagent.langchain_adapter import LangChainOllamaClient
 from bittoagent.ollama import OllamaClient
 from bittoagent.openai_client import OpenAIClient
 from bittoagent.providers import AnthropicClient, CompatibleClient
+from bittoagent.settings import InferenceSettings
 
 MAX_TURNS = 10
-
-
-class ChatClient(Protocol):
-    def chat(self, messages: list[dict[str, str]]) -> str: ...
 
 
 def positive_timeout(value: str) -> float:
@@ -27,8 +25,8 @@ def positive_timeout(value: str) -> float:
         raise argparse.ArgumentTypeError("timeout must be a positive number") from exc
 
 
-def chat(client: ChatClient, question: str | None) -> int:
-    messages: list[dict[str, str]] = []
+def chat(client: ModelClient, question: str | None, context_budget: int = 32000, stream: bool = False, system_prompt: str | None = None, show_context_estimate: bool = False) -> int:
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}] if system_prompt and system_prompt.strip() else []
     while True:
         if question is None:
             try:
@@ -48,13 +46,38 @@ def chat(client: ChatClient, question: str | None) -> int:
 
         messages.append({"role": "user", "content": prompt})
         try:
-            answer = client.chat(messages)
-        except ModelError as exc:
+            messages = trim_history(messages, context_budget)
+            if show_context_estimate:
+                estimated = sum(estimate_tokens(message["content"]) for message in messages)
+                print(f"Estimated context tokens (UTF-8 byte proxy, excludes overhead): {estimated}", file=sys.stderr)
+            if stream and isinstance(client, OllamaClient):
+                fragments = []
+                iterator = client.stream(messages)
+                try:
+                    for fragment in iterator:
+                        print(fragment, end="", flush=True)
+                        fragments.append(fragment)
+                finally:
+                    iterator.close()
+                answer = "".join(fragments)
+                if not answer.strip():
+                    raise ModelError("Ollama returned an empty streaming response.")
+                print()
+            else:
+                answer = client.chat(messages)
+        except (ModelError, ValueError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 1
-        print(answer)
+        except KeyboardInterrupt:
+            print("\nCancelled.", file=sys.stderr)
+            return 130
+        if not stream:
+            print(answer)
         messages.append({"role": "assistant", "content": answer})
-        messages = messages[-2 * MAX_TURNS :]
+        if system_prompt and system_prompt.strip():
+            messages = messages[:1] + messages[1:][-2 * MAX_TURNS :]
+        else:
+            messages = messages[-2 * MAX_TURNS :]
         if question is not None:
             return 0
 
@@ -66,29 +89,51 @@ def main() -> int:
     subparsers.add_parser("hello", help="Print a greeting")
     chat_parser = subparsers.add_parser("chat", help="Chat with a local or hosted model")
     chat_parser.add_argument("question", nargs="?", help="Ask one question; omit for interactive chat")
-    chat_parser.add_argument("--provider", choices=("ollama", "openai", "anthropic", "compatible"), default="ollama")
+    chat_parser.add_argument("--provider", choices=("ollama", "langchain-ollama", "openai", "anthropic", "compatible"), default="ollama")
     chat_parser.add_argument("--model", help="Model name (required for hosted providers)")
     chat_parser.add_argument("--endpoint", help="Ollama URL or OpenAI-compatible API base URL")
     chat_parser.add_argument("--api-key-env", help="Environment variable holding the compatible provider API key (default: BTA_API_KEY)")
     chat_parser.add_argument("--no-api-key", action="store_true", help="Use a compatible endpoint without authentication")
     chat_parser.add_argument("--timeout", type=positive_timeout, default=60.0, help="Request timeout in seconds")
+    chat_parser.add_argument("--context-budget", type=int, default=32000, help="Approximate context budget (UTF-8 bytes; not actual tokens)")
+    chat_parser.add_argument("--temperature", type=float, help="Ollama sampling temperature (0 to 2)")
+    chat_parser.add_argument("--max-output-tokens", type=int, help="Ollama output token limit")
+    chat_parser.add_argument("--stream", action="store_true", help="Stream Ollama response fragments")
+    chat_parser.add_argument("--system", help="Optional system instruction")
+    chat_parser.add_argument("--show-context-estimate", action="store_true", help="Show approximate context usage on stderr")
     args = parser.parse_args()
 
     if args.command == "hello":
         print("Hello from BitToAgent!")
         return 0
+    if args.context_budget <= 0:
+        chat_parser.error("--context-budget must be positive")
+    try:
+        settings = InferenceSettings(args.temperature, args.max_output_tokens)
+    except ValueError as exc:
+        chat_parser.error(str(exc))
+    if args.provider != "ollama" and (args.temperature is not None or args.max_output_tokens is not None):
+        chat_parser.error("--temperature and --max-output-tokens are currently supported only for Ollama")
+    if args.stream and args.provider != "ollama":
+        chat_parser.error("--stream is currently supported only for Ollama")
     if args.provider != "compatible" and (args.api_key_env or args.no_api_key):
         chat_parser.error("--api-key-env and --no-api-key apply only to compatible providers")
     if args.api_key_env and args.no_api_key:
         chat_parser.error("--api-key-env and --no-api-key cannot be used together")
-    if args.provider != "ollama" and not args.model:
+    if args.provider not in ("ollama", "langchain-ollama") and not args.model:
         chat_parser.error("--model is required for hosted providers")
-    if args.provider == "openai":
+    if args.provider == "langchain-ollama":
+        try:
+            client: ModelClient = LangChainOllamaClient(args.model or "llama3.2:latest", args.endpoint or "http://127.0.0.1:11434", args.timeout)
+        except ModelError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+    elif args.provider == "openai":
         if not args.model:
             chat_parser.error("--model is required for the OpenAI provider")
         if args.endpoint:
             chat_parser.error("--endpoint is supported only for Ollama")
-        client: ChatClient = OpenAIClient(os.environ.get("OPENAI_API_KEY", ""), args.model, args.timeout)
+        client = OpenAIClient(os.environ.get("OPENAI_API_KEY", ""), args.model, args.timeout)
     elif args.provider == "anthropic":
         if args.endpoint:
             chat_parser.error("--endpoint is not supported for Anthropic")
@@ -103,5 +148,5 @@ def main() -> int:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
     else:
-        client = OllamaClient(args.endpoint or "http://127.0.0.1:11434", args.model or "llama3.2:latest", args.timeout)
-    return chat(client, args.question)
+        client = OllamaClient(args.endpoint or "http://127.0.0.1:11434", args.model or "llama3.2:latest", args.timeout, settings)
+    return chat(client, args.question, args.context_budget, args.stream, args.system, args.show_context_estimate)

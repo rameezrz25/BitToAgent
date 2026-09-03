@@ -20,6 +20,15 @@ def test_one_turn(capsys):
     assert capsys.readouterr().out == "answer\n"
 
 
+def test_system_prompt_and_estimate_are_separate(capsys):
+    client = FakeClient()
+    assert chat(client, "hello", system_prompt="rules", show_context_estimate=True) == 0
+    assert client.calls[0] == [{"role": "system", "content": "rules"}, {"role": "user", "content": "hello"}]
+    result = capsys.readouterr()
+    assert result.out == "answer\n"
+    assert "Estimated context tokens" in result.err
+
+
 def test_interactive_history_and_quit(monkeypatch):
     answers = iter([f"question {n}" for n in range(MAX_TURNS + 2)] + ["/quit"])
     monkeypatch.setattr("builtins.input", lambda _: next(answers))
