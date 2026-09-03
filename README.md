@@ -3,7 +3,7 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 ## Project status
 
-The first application is a command-line chat client for a locally running Ollama model or an OpenAI model. It supports one question or an interactive session with bounded, in-memory conversation history.
+The first application is a command-line chat client for a locally running Ollama model, OpenAI, Anthropic, or a compatible chat API. It supports one question or an interactive session with bounded, in-memory conversation history.
 
 ## Repository structure
 
@@ -105,7 +105,32 @@ Choose a model available to your API account and run:
 bittoagent chat --provider openai --model YOUR_MODEL "Hello"
 ```
 
-Omit the question for interactive mode. Requests send the prompt and session history to OpenAI and may incur usage charges; see [OpenAI API pricing](https://platform.openai.com/pricing/). This integration uses the Responses API with `store: false`, supports text responses only, and requires a network connection. The OpenAI endpoint is fixed; `--endpoint` applies only to Ollama. The API key is read from the environment and is not written to project files. Errors report the HTTP status without printing provider response bodies or credentials. Check the key, model access, and usage limits if authentication or a request fails. See the [OpenAI API documentation](https://platform.openai.com/docs/) for account setup and model availability.
+Omit the question for interactive mode. Requests send the prompt and session history to OpenAI and may incur usage charges; see [OpenAI API pricing](https://platform.openai.com/pricing/). This integration uses the Responses API with `store: false`, supports text responses only, and requires a network connection. The OpenAI endpoint is fixed. The API key is read from the environment and is not written to project files. Errors report the HTTP status without printing provider response bodies or credentials. Check the key, model access, and usage limits if authentication or a request fails. See the [OpenAI API documentation](https://platform.openai.com/docs/) for account setup and model availability.
+
+### Claude and other providers
+
+For Claude, set `ANTHROPIC_API_KEY` securely in your environment and select a model available to your account:
+
+```sh
+bittoagent chat --provider anthropic --model YOUR_CLAUDE_MODEL "Hello"
+```
+
+For APIs supporting the OpenAI-compatible **Chat Completions** format, select the base URL, model, and the name of the environment variable holding that provider's key. Set the key outside the command, for example with your system's secret manager; `--api-key-env` takes the variable's name, not the key itself.
+
+```sh
+# Grok via xAI
+bittoagent chat --provider compatible --endpoint https://api.x.ai/v1 --model YOUR_GROK_MODEL --api-key-env XAI_API_KEY "Hello"
+
+# Hugging Face Inference Providers
+bittoagent chat --provider compatible --endpoint https://router.huggingface.co/v1 --model YOUR_HF_MODEL --api-key-env HF_TOKEN "Hello"
+
+# An OpenCode Zen model that supports Chat Completions
+bittoagent chat --provider compatible --endpoint https://opencode.ai/zen/v1 --model YOUR_ZEN_MODEL --api-key-env OPENCODE_API_KEY "Hello"
+```
+
+For another compatible service, replace the endpoint, model, and environment variable name. If omitted, the key variable defaults to `BTA_API_KEY`. For an endpoint that requires no key, explicitly use `--no-api-key` instead. Remote compatible endpoints require HTTPS; HTTP is allowed only for localhost or loopback. Always verify the endpoint before sending it a key or conversation. Authentication headers are not forwarded on redirects. A custom endpoint is supported for `compatible` and Ollama only; the OpenAI and Anthropic integrations use their official endpoints.
+
+Provider APIs, available models, quotas, and prices differ and can change. Open-weight models are not necessarily free to run through a hosted service; check the provider's current terms and billing before use. OpenCode Zen models can use different API formats, so only its Chat Completions-compatible models work with this adapter. Cursor is an editor, not a generic model endpoint in this integration; use a provider's documented compatible API rather than assuming an editor subscription supplies API access. This integration supports text chat only, not streaming, tools, images, or arbitrary provider-specific API formats. See [Anthropic's API](https://platform.claude.com/docs/en/api/messages/create), [xAI's API](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions), [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index), and [OpenCode Zen](https://opencode.ai/docs/zen/) for current details.
 
 ## IDE workflow
 
