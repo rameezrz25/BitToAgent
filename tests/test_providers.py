@@ -29,11 +29,14 @@ def test_anthropic_request(monkeypatch):
         assert request.full_url == ANTHROPIC_URL
         assert request.get_header("Authorization") == "Bearer synthetic"
         assert request.get_header("Anthropic-version") == "2026-10-21"
-        assert json.loads(request.data)["max_tokens"] == 1024
+        body = json.loads(request.data)
+        assert body["max_tokens"] == 1024
+        assert body["system"] == "rules"
+        assert body["messages"] == [{"role": "user", "content": "Hi"}]
         return io.BytesIO(b'{"content":[{"type":"text","text":"Hello"}]}')
 
     monkeypatch.setattr("bittoagent.providers.urlopen", fake_open)
-    assert AnthropicClient("sample", "synthetic").chat([{"role": "user", "content": "Hi"}]) == "Hello"
+    assert AnthropicClient("sample", "synthetic").chat([{"role": "system", "content": "rules"}, {"role": "user", "content": "Hi"}]) == "Hello"
 
 
 @pytest.mark.parametrize("url", ["http://remote.example/v1", "https://user:pass@example.com", "https://example.com/v1?key=secret", "file:///tmp/test", "https://example.com/#token"])
