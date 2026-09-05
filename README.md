@@ -73,6 +73,8 @@ For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)
 
 `bittoagent.chunking.chunk_document` splits a document into fixed-size character chunks with configurable overlap. Each chunk retains its source ID, path, optional page, and character offsets. This simple baseline is not token-aware and may split sentences or code.
 
+`bittoagent.embeddings.OllamaEmbeddings` converts a list of texts into local vectors using an explicitly selected Ollama embedding model. Install that model separately and keep the model consistent for documents and queries. The adapter validates vector counts and dimensions and requests errors instead of silently truncating oversized inputs; indexing and search are later tasks.
+
 ## Local model smoke test
 
 Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
