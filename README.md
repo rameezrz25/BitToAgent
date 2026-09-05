@@ -69,6 +69,8 @@ The initial [synthetic corpus](corpus/systems-debugging/) is a small set of trac
 
 The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance. Retrieval and answer generation will be added in later v0.3 tasks.
 
+For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. The caller provides the ID and chooses the file; this loader does not enforce a workspace sandbox or scan directories. PDF loading and retrieval are later tasks.
+
 ## Local model smoke test
 
 Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
