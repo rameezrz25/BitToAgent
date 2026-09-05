@@ -15,8 +15,9 @@ dependencies = ["pydantic>=2,<3"]
 bittoagent = "bittoagent.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest==9.0.2"]
+dev = ["pytest==9.0.2", "pypdf==6.21.4", "reportlab==4.5.1"]
 langchain = ["langchain-ollama>=1,<2"]
+pdf = ["pypdf>=6,<7"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
