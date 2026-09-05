@@ -63,6 +63,12 @@ Use a ticket ID and a short action for commit subjects and pull request titles, 
 
 A lightweight GitHub Actions check validates pull request titles when a PR is opened, reopened, or edited. It checks the format, not whether the ticket exists or the action accurately describes the changes. Commit subjects are a contributor convention and are not automatically checked. The milestone test workflow remains manual.
 
+## Systems Debugging RAG corpus
+
+The initial [synthetic corpus](corpus/systems-debugging/) is a small set of traceable teaching fixtures for memory, concurrency, Linux crashes, and a fictional UART register. Its [manifest](corpus/systems-debugging/manifest.json) records source IDs, known facts, example questions, provenance, and license. Run `python -m pytest tests/test_corpus.py` to check the corpus without a model or network.
+
+The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance. Retrieval and answer generation will be added in later v0.3 tasks.
+
 ## Local model smoke test
 
 Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
