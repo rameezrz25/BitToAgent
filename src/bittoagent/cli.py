@@ -11,6 +11,7 @@ from bittoagent.ollama import OllamaClient
 from bittoagent.openai_client import OpenAIClient
 from bittoagent.providers import AnthropicClient, CompatibleClient
 from bittoagent.settings import InferenceSettings
+from bittoagent.rag_cli import register_rag_parsers, run as run_rag
 
 MAX_TURNS = 10
 
@@ -101,11 +102,14 @@ def main() -> int:
     chat_parser.add_argument("--stream", action="store_true", help="Stream Ollama response fragments")
     chat_parser.add_argument("--system", help="Optional system instruction")
     chat_parser.add_argument("--show-context-estimate", action="store_true", help="Show approximate context usage on stderr")
+    register_rag_parsers(subparsers)
     args = parser.parse_args()
 
     if args.command == "hello":
         print("Hello from BitToAgent!")
         return 0
+    if args.command in {"ingest", "ask"}:
+        return run_rag(args)
     if args.context_budget <= 0:
         chat_parser.error("--context-budget must be positive")
     try:

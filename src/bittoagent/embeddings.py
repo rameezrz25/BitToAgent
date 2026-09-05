@@ -41,6 +41,8 @@ class OllamaEmbeddings:
                 validated.append([float(value) for value in vector])
             return validated
         except HTTPError as exc:
+            if exc.code == 501:
+                raise ModelError("Ollama cannot generate embeddings for this model; choose an embedding model.") from exc
             raise ModelError(f"Ollama embedding request returned HTTP {exc.code}; check the model and server.") from exc
         except (TimeoutError, socket.timeout) as exc:
             raise ModelError("Ollama embedding request timed out.") from exc
@@ -50,5 +52,5 @@ class OllamaEmbeddings:
             raise ModelError("Cannot connect to Ollama for embeddings.") from exc
         except OSError as exc:
             raise ModelError("Ollama embedding connection failed.") from exc
-        except (ValueError, KeyError, TypeError, UnicodeDecodeError) as exc:
+        except (ValueError, KeyError, TypeError, UnicodeDecodeError, OverflowError) as exc:
             raise ModelError("Ollama returned invalid embeddings.") from exc

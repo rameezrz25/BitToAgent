@@ -2,3 +2,4 @@ include CONTRIBUTING.md
 include RELEASE.md
 include SECURITY.md
 recursive-include corpus/systems-debugging *.md *.json
+include docs/reranking-baseline.md

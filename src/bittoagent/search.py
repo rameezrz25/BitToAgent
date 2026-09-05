@@ -10,8 +10,11 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
     """Compare nonzero finite vectors of equal dimension."""
     if not left or len(left) != len(right):
         raise ValueError("vectors must be nonempty and have equal dimensions")
-    if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in left + right):
-        raise ValueError("vectors must contain finite numbers")
+    try:
+        if any(isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) for value in left + right):
+            raise ValueError("vectors must contain finite numbers")
+    except OverflowError as exc:
+        raise ValueError("vectors must contain finite numbers") from exc
     left_norm, right_norm = math.hypot(*left), math.hypot(*right)
     if not left_norm or not right_norm or not math.isfinite(left_norm) or not math.isfinite(right_norm):
         raise ValueError("vectors must have finite, nonzero norms")
@@ -37,6 +40,9 @@ class InMemoryIndex:
             raise ValueError("vector dimension differs from index")
         self._dimension = len(vector)
         self._entries.append((chunk, list(vector)))
+
+    def all_chunks(self) -> list[Chunk]:
+        return [chunk for chunk, _ in self._entries]
 
     def search(self, query: list[float], *, limit: int = 5) -> list[SearchResult]:
         if limit <= 0:

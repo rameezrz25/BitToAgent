@@ -13,6 +13,8 @@ class Chunk:
     page: int | None
     start: int
     end: int
+    start_line: int | None = None
+    end_line: int | None = None
 
 
 def chunk_document(document: Document, *, size: int = 1000, overlap: int = 100) -> list[Chunk]:

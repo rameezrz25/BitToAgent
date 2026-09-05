@@ -31,7 +31,7 @@ def test_index_copies_vectors_and_rejects_mismatch():
         index.search([1.0])
 
 
-@pytest.mark.parametrize("left,right", [([], []), ([1], [1, 2]), ([0], [1]), ([math.nan], [1]), ([True], [1])])
+@pytest.mark.parametrize("left,right", [([], []), ([1], [1, 2]), ([0], [1]), ([math.nan], [1]), ([True], [1]), ([10**400], [1])])
 def test_invalid_vectors(left, right):
     with pytest.raises(ValueError):
         cosine_similarity(left, right)
