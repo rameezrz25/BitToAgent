@@ -3,7 +3,7 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 ## Project status
 
-The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama.
+The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama. Optional local tools and an MCP server demonstrate the fictional UART fixture.
 
 ## Quick start
 
@@ -138,6 +138,61 @@ ollama run llama3.2:latest "Reply with the single word READY."
 The first command downloads model data and requires network access and available disk space. The second should return text; model output can vary. Run `ollama list` to see installed models, and replace `llama3.2:latest` with another installed model if needed.
 
 If the command cannot connect, make sure the Ollama application or service is running. If the model does not fit your machine, choose a smaller compatible model. Consult the Ollama documentation for platform-specific setup.
+
+## Tools and MCP
+
+The examples use a **fictional** UART STATUS register: bit 0 is `RX_READY` and bit 1 is `OVERRUN`. The tools are independent of chat and RAG; they are never executed automatically by those commands.
+
+### Use local tools
+
+The registry validates arguments and results, rejects unknown names, and exposes only explicitly registered tools. From the activated environment:
+
+```sh
+python - <<'PYCODE'
+from bittoagent.tools import default_registry
+
+registry = default_registry()
+print(registry.invoke("decode_register", {"value": 3}))
+print(registry.invoke("parse_uart_log", {"text": "[ERROR] UART: overrun"}))
+PYCODE
+```
+
+The log parser accepts one event per line in `[INFO] UART: message`, `[WARN] UART: message`, or `[ERROR] UART: message` format. The programmatic `read_workspace_file` helper requires an explicit relative-path allowlist and size limit; it rejects symlinks. It is intended for a trusted local workspace, not as a sandbox against concurrent filesystem changes.
+
+For model-generated calls, `run_model_tool_call(model, prompt, registry)` asks a configured `ModelClient` for one JSON call and validates it before executing an approved tool. Callers opt in explicitly; this is a basic structured-output example, not provider-native function calling or an autonomous agent. Model output can still select any registered tool, so only register tools you are willing to run.
+
+### Run the MCP server
+
+Install the optional SDK and start the server explicitly using stdio:
+
+```sh
+python -m pip install -e ".[mcp]"
+python -m bittoagent.mcp_server
+```
+
+The server speaks MCP over standard input/output and waits for a client; it is not an interactive terminal. Stop it with Ctrl-C. Configure an MCP-compatible client to start the same command using its activated Python interpreter. The server exposes `decode_register_tool`, `parse_uart_log_tool`, the fixed resource `bittoagent://fixtures/uart-status`, and the `uart_diagnostic` prompt. The resource is fixed text; arbitrary file access is not exposed. Fetching the prompt does not execute tools.
+
+### Call a reviewed MCP tool from Python
+
+A stdio server is a local program and starting it executes that program. Review its executable, arguments, environment, and tool schemas before trusting it. The following example pins the current sample server's input and output schema digest. If the SDK or schema changes, inspect the new schema and update the pin only after review; do not automatically trust values supplied by an unknown server.
+
+```python
+import asyncio
+import sys
+from bittoagent.mcp_client import TrustedMCPClient, TrustedServer
+
+server = TrustedServer(
+    command=sys.executable,
+    args=("-m", "bittoagent.mcp_server"),
+    tools={"decode_register_tool": "64071f03d56134b42132542b4decee6af03e6822397c930ca5571908a1a23fda"},
+)
+client = TrustedMCPClient({"local-uart": server}, "local-uart")
+print(asyncio.run(client.call("decode_register_tool", {"value": 3})))
+```
+
+The client checks the approved tool and schema before each call and rejects error or invalid structured results. A schema pin does not verify the executable or its behavior, sandbox it, or prevent a trusted server from changing its behavior. Keep configuration under your control and run only servers you trust. The server and client require the optional MCP dependency; the rest of the application does not.
+
+Run the local and MCP checks with `python -m pip install -e ".[dev,mcp]"` followed by `python -m pytest tests/test_tools_mcp.py`. These tests start a local subprocess but need no model or network after installation.
 
 ## RAG data flow
 
