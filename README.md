@@ -71,6 +71,8 @@ The broader domain roadmap includes C and C++ lifetimes and memory; processes, s
 
 For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. Install `python -m pip install -e ".[pdf]"` to use `load_pdf(path, source_id=...)`, which returns a document per page with one-based page numbers. PDF extraction handles embedded text, not images or OCR; malformed or encrypted files may fail. The caller provides the ID and chooses the file; these loaders do not enforce a workspace sandbox or scan directories. Retrieval is a later task.
 
+`bittoagent.chunking.chunk_document` splits a document into fixed-size character chunks with configurable overlap. Each chunk retains its source ID, path, optional page, and character offsets. This simple baseline is not token-aware and may split sentences or code.
+
 ## Local model smoke test
 
 Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
