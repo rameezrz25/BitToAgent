@@ -5,6 +5,107 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama.
 
+## RAG data flow
+
+Retrieval-augmented generation (RAG) first indexes documents, then searches them for evidence when a question is asked. These are separate operations: index a file once, then ask multiple questions.
+
+```mermaid
+flowchart LR
+    subgraph INGEST["1. Ingestion — bittoagent ingest"]
+        direction TB
+        FILES["PDF, Markdown, text, or C files"] --> TYPE{"File type"}
+        TYPE -->|"PDF"| PDF["Extract pages; optional password and OCR"]
+        TYPE -->|"Text / Markdown"| TEXT["Read UTF-8 text"]
+        TYPE -->|"C"| CODE["Extract functions and line ranges"]
+        PDF --> CHUNK["Split into character chunks"]
+        TEXT --> CHUNK
+        CHUNK --> EMBED["Generate document embeddings"]
+        CODE --> EMBED
+        EMBED --> INDEX[("Chroma index\ntext + vectors + source metadata")]
+    end
+
+    subgraph QUERY["2. Question answering — bittoagent ask"]
+        direction TB
+        QUESTION["User question"] --> MODE{"Retrieval mode"}
+        MODE -->|"Semantic / hybrid"| SEM["Embed question; rank by similarity"]
+        MODE -->|"Keyword / hybrid"| KEY["Match terms and identifiers"]
+        SEM --> RANK["Fuse hybrid results; optionally rerank"]
+        KEY --> RANK
+        RANK --> FOUND{"Evidence found?"}
+        FOUND -->|"No"| NOEVIDENCE["Report missing evidence"]
+        FOUND -->|"Yes"| PROMPT["Send question and evidence to model"]
+        PROMPT --> CHECK{"Citations match retrieved sources?"}
+        CHECK -->|"Yes"| ANSWER["Return answer and source locations"]
+        CHECK -->|"No"| INVALID["Report unverifiable answer"]
+    end
+
+    INDEX --> SEM
+    INDEX --> KEY
+    classDef input fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef result fill:#fff7ed,stroke:#d97706,color:#78350f
+    class FILES,QUESTION input
+    class INDEX store
+    class ANSWER,NOEVIDENCE,INVALID result
+```
+
+## System architecture
+
+```mermaid
+flowchart LR
+    USER["Developer"] --> CLI
+    FILES["User-selected local files"] --> LOAD
+
+    subgraph APP["BitToAgent Python application"]
+        direction TB
+        CLI["Command-line interface"]
+        LOAD["Loaders and chunking"]
+        OCR["Optional PDF OCR"]
+        CPARSER["Optional C function parser"]
+        RETRIEVE["Semantic, keyword, hybrid and reranking"]
+        ANSWER["Prompt construction and citation validation"]
+        LC["Optional LangChain adapter"]
+        CHAT["Direct chat"]
+        CLI --> LOAD
+        CLI --> RETRIEVE
+        CLI --> CHAT
+        LOAD -.-> OCR
+        LOAD -.-> CPARSER
+        RETRIEVE --> ANSWER
+        CLI -.->|"Optional"| LC
+        LC -.-> RETRIEVE
+        LC -.-> ANSWER
+    end
+
+    subgraph DATA["Local storage"]
+        INDEX[("Chroma: chunks, vectors, source IDs, paths and locations")]
+    end
+
+    subgraph MODELS["Ollama endpoint — local by default"]
+        EMB["Embedding model"]
+        LLM["Chat model"]
+    end
+
+    LOAD -->|"Chunk text"| EMB
+    EMB -->|"Document vectors"| INDEX
+    LOAD -->|"Text and metadata"| INDEX
+    RETRIEVE -->|"Query for semantic search"| EMB
+    EMB -->|"Query vector"| RETRIEVE
+    INDEX -->|"Candidate chunks"| RETRIEVE
+    ANSWER <-->|"Evidence and model response"| LLM
+    CHAT <--> LLM
+    CHAT <--> HOSTED["Optional hosted chat APIs"]
+
+    classDef app fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef service fill:#fff7ed,stroke:#d97706,color:#78350f
+    class CLI,LOAD,OCR,CPARSER,RETRIEVE,ANSWER,LC,CHAT app
+    class INDEX store
+    class EMB,LLM,HOSTED service
+```
+
+The RAG path uses Ollama and a persistent local Chroma index; direct chat can also use hosted providers. A configured remote Ollama endpoint receives the supplied text and questions. The local index contains extracted text and source paths, so keep it private. Citations are checked against retrieved source locations, not verified for factual support; treating retrieved text as untrusted does not guarantee protection against prompt injection.
+
 ## Repository structure
 
 ```text
