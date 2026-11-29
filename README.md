@@ -114,3 +114,5 @@ The terminal commands work in any IDE. In VS Code, install the Python and Python
 ## License
 
 Distributed under the Apache License 2.0; see [LICENSE](LICENSE).
+
+For development and pull request guidance, see [CONTRIBUTING.md](CONTRIBUTING.md). For release preparation, see [RELEASE.md](RELEASE.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
