@@ -5,6 +5,140 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama.
 
+## Quick start
+
+This example runs a local chat with Ollama. You need Git, Python 3.11 or newer, and [Ollama](https://ollama.com/download) installed. Start the Ollama application or service before running the model commands. Python 3.12 was used to test the RAG dependencies.
+
+1. Clone the repository and create a virtual environment:
+
+   ```sh
+   git clone https://github.com/rameezrz25/BitToAgent.git
+   cd BitToAgent
+   python3 -m venv .venv
+   ```
+
+2. Activate the environment. On macOS or Linux run `source .venv/bin/activate`; on Windows PowerShell run `.venv\Scripts\Activate.ps1` (or `.venv\Scripts\activate.bat` in Command Prompt). On Windows, use `py` in place of `python3` when creating the environment.
+
+3. Install the application and check the command:
+
+   ```sh
+   python -m pip install -e .
+   bittoagent hello
+   ```
+
+   The last command prints `Hello from BitToAgent!` and does not require a model.
+
+4. Download a model and ask a question:
+
+   ```sh
+   ollama pull llama3.2:latest
+   bittoagent chat --model llama3.2:latest "What is a race condition?"
+   ```
+
+   Omit the question for interactive chat; enter `/quit` or `/exit` to leave. Model downloads require an internet connection and disk space.
+
+To ask questions about your own files, follow [Ask questions about your documents](#ask-questions-about-your-documents). For hosted model APIs, see [OpenAI](#openai-provider-optional) or [Claude and other providers](#claude-and-other-providers). Run `bittoagent --help` or `bittoagent <command> --help` to see available options.
+
+## Chat with BitToAgent
+
+After installing the project and starting Ollama, ask a single question:
+
+```sh
+bittoagent chat "Reply with the single word READY."
+```
+
+Actual local run with `llama3.2:latest`:
+
+```text
+$ bittoagent chat "Reply with the single word READY."
+READY
+```
+
+Responses may vary. Run `bittoagent chat` without a question for interactive chat; enter `/quit` or `/exit` to leave, or use Ctrl-D (Ctrl-Z then Enter on Windows). Up to ten completed turns are kept in memory for the session, plus the current question. History is discarded on exit and is bounded by turn count, not token count.
+
+Use `bittoagent chat --model MODEL --endpoint URL --timeout SECONDS "question"` to configure the model, Ollama server (default `http://127.0.0.1:11434`), and request timeout (default 60 seconds). Prompts and history are sent to the configured endpoint, so use a server you trust. If the server is unavailable, start Ollama; if the model is missing, use `ollama list` and pull the desired model. Increase the timeout if model loading is slow.
+
+Use `--context-budget` to limit an approximate context size (default 32000 UTF-8 bytes). Use `--show-context-estimate` to print the byte-based token proxy on stderr. This is not a model tokenizer and does not include message overhead; it may underestimate actual token use. The CLI discards the oldest complete turns first and rejects a system prompt and question that together exceed this budget.
+
+Use `--system "Your instruction"` to send a system instruction separately from user input. For Ollama, `--temperature 0.5` and `--max-output-tokens 256` configure inference, while `--stream` prints response fragments as they arrive. Streaming, temperature, and output limits currently apply only to the direct Ollama adapter; Ctrl-C cancels a streaming request. Other providers reject these options rather than silently ignoring them.
+
+For an optional LangChain Ollama implementation of the same chat interface, install `python -m pip install -e ".[langchain]"` and use `bittoagent chat --provider langchain-ollama "Hello"`. This requires a running Ollama server. The integration is optional; its dependencies are not required for the other providers.
+
+For Python integrations, `bittoagent.model.ModelClient` defines the text chat contract and `FakeModel` records calls without a server. `bittoagent.prompts.messages_for` separates system and user messages. `bittoagent.structured.parse_structured` validates JSON text against a caller-supplied Pydantic model and raises `ModelError` on invalid output; callers must instruct the model to return the desired schema. Parsing does not guarantee the factual accuracy of model output.
+
+### OpenAI provider (optional)
+
+To use a hosted OpenAI model, obtain an API key from the OpenAI platform and set `OPENAI_API_KEY` in your environment. For example, use `export OPENAI_API_KEY='your-key'` on macOS or Linux, or `$env:OPENAI_API_KEY='your-key'` in PowerShell. Keep keys out of files, commits, and shared terminal history; use your system's secure environment or secret manager when possible.
+
+Choose a model available to your API account and run:
+
+```sh
+bittoagent chat --provider openai --model YOUR_MODEL "Hello"
+```
+
+Omit the question for interactive mode. Requests send the prompt and session history to OpenAI and may incur usage charges; see [OpenAI API pricing](https://platform.openai.com/pricing/). This integration uses the Responses API with `store: false`, supports text responses only, and requires a network connection. The OpenAI endpoint is fixed. The API key is read from the environment and is not written to project files. Errors report the HTTP status without printing provider response bodies or credentials. Check the key, model access, and usage limits if authentication or a request fails. See the [OpenAI API documentation](https://platform.openai.com/docs/) for account setup and model availability.
+
+### Claude and other providers
+
+For Claude, set `ANTHROPIC_API_KEY` securely in your environment and select a model available to your account:
+
+```sh
+bittoagent chat --provider anthropic --model YOUR_CLAUDE_MODEL "Hello"
+```
+
+For APIs supporting the OpenAI-compatible **Chat Completions** format, select the base URL, model, and the name of the environment variable holding that provider's key. Set the key outside the command, for example with your system's secret manager; `--api-key-env` takes the variable's name, not the key itself.
+
+```sh
+# Grok via xAI
+bittoagent chat --provider compatible --endpoint https://api.x.ai/v1 --model YOUR_GROK_MODEL --api-key-env XAI_API_KEY "Hello"
+
+# Hugging Face Inference Providers
+bittoagent chat --provider compatible --endpoint https://router.huggingface.co/v1 --model YOUR_HF_MODEL --api-key-env HF_TOKEN "Hello"
+
+# An OpenCode Zen model that supports Chat Completions
+bittoagent chat --provider compatible --endpoint https://opencode.ai/zen/v1 --model YOUR_ZEN_MODEL --api-key-env OPENCODE_API_KEY "Hello"
+```
+
+For another compatible service, replace the endpoint, model, and environment variable name. If omitted, the key variable defaults to `BTA_API_KEY`. For an endpoint that requires no key, explicitly use `--no-api-key` instead. Remote compatible endpoints require HTTPS; HTTP is allowed only for localhost or loopback. Always verify the endpoint before sending it a key or conversation. Authentication headers are not forwarded on redirects. A custom endpoint is supported for `compatible` and Ollama only; the OpenAI and Anthropic integrations use their official endpoints.
+
+Provider APIs, available models, quotas, and prices differ and can change. Open-weight models are not necessarily free to run through a hosted service; check the provider's current terms and billing before use. OpenCode Zen models can use different API formats, so only its Chat Completions-compatible models work with this adapter. Cursor is an editor, not a generic model endpoint in this integration; use a provider's documented compatible API rather than assuming an editor subscription supplies API access. This integration supports text chat only, not streaming, tools, images, or arbitrary provider-specific API formats. See [Anthropic's API](https://platform.claude.com/docs/en/api/messages/create), [xAI's API](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions), [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index), and [OpenCode Zen](https://opencode.ai/docs/zen/) for current details.
+
+## Ask questions about your documents
+
+Install the local RAG and PDF extras with a compatible Python environment, start Ollama, and install an embedding model and a chat model. For example:
+
+```sh
+python -m pip install -e ".[rag,pdf]"
+ollama pull all-minilm
+ollama pull llama3.2:latest
+
+bittoagent ingest "path/to/manual.pdf" --index .bittoagent/manual-index --embedding-model all-minilm
+bittoagent ask "What does the manual say about startup?" --index .bittoagent/manual-index --embedding-model all-minilm --model llama3.2:latest
+```
+
+`ingest` accepts one or more local PDF, `.md`, `.txt`, or `.c` files. The index stores text, vectors, source IDs, and file paths locally. IDs are generated from each file's path unless `--source-id` is specified for a single file; moving a file changes its automatic ID. Existing source IDs are rejected rather than silently replacing data: use a new index or a different ID for an updated document. Use the same embedding model for ingestion and queries. Models and dependencies must be downloaded separately; an embedding model can reject chunks exceeding its context window, in which case reduce `--chunk-size` and `--overlap`. Chroma also limits the number of chunks per ingestion; very large inputs may need to be split into smaller files or batches.
+
+The default PDF path extracts embedded text. For scanned pages, install `python -m pip install -e ".[ocr]"` and add `--ocr` to `ingest`; OCR normally runs only on pages without embedded text. Use `--ocr-all` for mixed-content pages: it appends OCR to embedded text and may duplicate content. OCR can be inaccurate, and blank or unreadable pages are reported. For a password-protected PDF, put its password in an environment variable and provide the variable name with `--pdf-password-env VARIABLE_NAME`; do not put passwords in command arguments or committed files. Malformed PDFs, unsupported encryption, poor scans, or unsupported OCR languages can still fail. Only index documents you are authorized to use, and treat PDFs as untrusted input.
+
+For C functions, install `python -m pip install -e ".[code]"`; each parsed function retains its file and line metadata. The parser handles C, not C++, and rejects syntax errors or unsupported preprocessing. Chroma and OCR have native dependencies; Python 3.12 was used for local testing, while installation failed on Python 3.15 due to an unavailable `onnxruntime` distribution.
+
+`ask` accepts `--retrieval semantic`, `keyword`, or `hybrid`; the optional `--rerank` applies a simple lexical reranker. Keyword search reads the stored chunks into memory and matches ASCII words and identifiers; it is a small-corpus baseline, not a scalable or multilingual full-text engine. `--langchain` uses the optional adapter after installing `.[langchain]`. The [reranking fixture comparison](docs/reranking-baseline.md) is a small reproducible example, not evidence of general improvement.
+
+Retrieved document text and questions are presented to the model as untrusted data, but prompting alone cannot prevent prompt injection. Returned citations are checked against retrieved source IDs and locations; this does not prove an answer is correct or supported by the cited passage. Review answers and sources before relying on them. The local index can contain sensitive document text and paths; keep it private. If you configure a nonlocal Ollama endpoint, your documents and questions are sent to that server.
+
+## Local model smoke test
+
+Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
+
+```sh
+ollama pull llama3.2:latest
+ollama run llama3.2:latest "Reply with the single word READY."
+```
+
+The first command downloads model data and requires network access and available disk space. The second should return text; model output can vary. Run `ollama list` to see installed models, and replace `llama3.2:latest` with another installed model if needed.
+
+If the command cannot connect, make sure the Ollama application or service is running. If the model does not fit your machine, choose a smaller compatible model. Consult the Ollama documentation for platform-specific setup.
+
 ## RAG data flow
 
 Retrieval-augmented generation (RAG) first indexes documents, then searches them for evidence when a question is asked. These are separate operations: index a file once, then ask multiple questions.
@@ -126,19 +260,21 @@ flowchart TB
 
 The RAG path uses Ollama and a persistent local Chroma index; direct chat can also use hosted providers. A configured remote Ollama endpoint receives the supplied text and questions. The local index contains extracted text and source paths, so keep it private. Citations are checked against retrieved source locations, not verified for factual support; treating retrieved text as untrusted does not guarantee protection against prompt injection.
 
-## Repository structure
+## Systems Debugging RAG corpus
 
-```text
-BitToAgent/
-├── AGENTS.md              # Guidance for contributors and coding agents
-├── LICENSE                # Apache License 2.0
-├── README.md
-├── pyproject.toml         # Package and development dependencies
-└── src/
-    └── bittoagent/        # Python package
-```
+The initial [synthetic corpus](corpus/systems-debugging/) is a small set of traceable teaching fixtures for memory, concurrency, Linux crashes, and a fictional UART register. Its [manifest](corpus/systems-debugging/manifest.json) records source IDs, known facts, example questions, provenance, and license. Run `python -m pytest tests/test_corpus.py` to check the corpus without a model or network.
 
-## Development setup
+The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance.
+
+For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. Install `python -m pip install -e ".[pdf]"` to use `load_pdf(path, source_id=...)`, which returns a document per page with one-based page numbers. The caller provides the ID and chooses the file; these loaders do not enforce a workspace sandbox or scan directories.
+
+`bittoagent.chunking.chunk_document` splits a document into fixed-size character chunks with configurable overlap. Each chunk retains its source ID, path, optional page, and character offsets. This simple baseline is not token-aware and may split sentences or code.
+
+`bittoagent.embeddings.OllamaEmbeddings` converts a list of texts into local vectors using an explicitly selected Ollama embedding model. Install that model separately and keep the model consistent for documents and queries. The adapter validates vector counts and dimensions and requests errors instead of silently truncating oversized inputs.
+
+`bittoagent.search.InMemoryIndex` ranks supplied chunk vectors using cosine similarity. The caller supplies embeddings for both chunks and queries and must use the same model for each. The index is held only in memory and has no persistence or model identity checks; it is a baseline for later work.
+
+## Development and testing
 
 Python 3.11 or newer and pip are required. Open the repository root in any editor or terminal and check your Python version first:
 
@@ -184,123 +320,21 @@ Use a ticket ID and a short action for commit subjects and pull request titles, 
 
 A lightweight GitHub Actions check validates pull request titles when a PR is opened, reopened, or edited. It checks the format, not whether the ticket exists or the action accurately describes the changes. Commit subjects are a contributor convention and are not automatically checked. The milestone test workflow remains manual.
 
-## Systems Debugging RAG corpus
-
-The initial [synthetic corpus](corpus/systems-debugging/) is a small set of traceable teaching fixtures for memory, concurrency, Linux crashes, and a fictional UART register. Its [manifest](corpus/systems-debugging/manifest.json) records source IDs, known facts, example questions, provenance, and license. Run `python -m pytest tests/test_corpus.py` to check the corpus without a model or network.
-
-The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance.
-
-For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. Install `python -m pip install -e ".[pdf]"` to use `load_pdf(path, source_id=...)`, which returns a document per page with one-based page numbers. The caller provides the ID and chooses the file; these loaders do not enforce a workspace sandbox or scan directories.
-
-`bittoagent.chunking.chunk_document` splits a document into fixed-size character chunks with configurable overlap. Each chunk retains its source ID, path, optional page, and character offsets. This simple baseline is not token-aware and may split sentences or code.
-
-`bittoagent.embeddings.OllamaEmbeddings` converts a list of texts into local vectors using an explicitly selected Ollama embedding model. Install that model separately and keep the model consistent for documents and queries. The adapter validates vector counts and dimensions and requests errors instead of silently truncating oversized inputs.
-
-`bittoagent.search.InMemoryIndex` ranks supplied chunk vectors using cosine similarity. The caller supplies embeddings for both chunks and queries and must use the same model for each. The index is held only in memory and has no persistence or model identity checks; it is a baseline for later work.
-
-## Ask questions about your documents
-
-Install the local RAG and PDF extras with a compatible Python environment, start Ollama, and install an embedding model and a chat model. For example:
-
-```sh
-python -m pip install -e ".[rag,pdf]"
-ollama pull all-minilm
-ollama pull llama3.2:latest
-
-bittoagent ingest "path/to/manual.pdf" --index .bittoagent/manual-index --embedding-model all-minilm
-bittoagent ask "What does the manual say about startup?" --index .bittoagent/manual-index --embedding-model all-minilm --model llama3.2:latest
-```
-
-`ingest` accepts one or more local PDF, `.md`, `.txt`, or `.c` files. The index stores text, vectors, source IDs, and file paths locally. IDs are generated from each file's path unless `--source-id` is specified for a single file; moving a file changes its automatic ID. Existing source IDs are rejected rather than silently replacing data: use a new index or a different ID for an updated document. Use the same embedding model for ingestion and queries. Models and dependencies must be downloaded separately; an embedding model can reject chunks exceeding its context window, in which case reduce `--chunk-size` and `--overlap`. Chroma also limits the number of chunks per ingestion; very large inputs may need to be split into smaller files or batches.
-
-The default PDF path extracts embedded text. For scanned pages, install `python -m pip install -e ".[ocr]"` and add `--ocr` to `ingest`; OCR normally runs only on pages without embedded text. Use `--ocr-all` for mixed-content pages: it appends OCR to embedded text and may duplicate content. OCR can be inaccurate, and blank or unreadable pages are reported. For a password-protected PDF, put its password in an environment variable and provide the variable name with `--pdf-password-env VARIABLE_NAME`; do not put passwords in command arguments or committed files. Malformed PDFs, unsupported encryption, poor scans, or unsupported OCR languages can still fail. Only index documents you are authorized to use, and treat PDFs as untrusted input.
-
-For C functions, install `python -m pip install -e ".[code]"`; each parsed function retains its file and line metadata. The parser handles C, not C++, and rejects syntax errors or unsupported preprocessing. Chroma and OCR have native dependencies; Python 3.12 was used for local testing, while installation failed on Python 3.15 due to an unavailable `onnxruntime` distribution.
-
-`ask` accepts `--retrieval semantic`, `keyword`, or `hybrid`; the optional `--rerank` applies a simple lexical reranker. Keyword search reads the stored chunks into memory and matches ASCII words and identifiers; it is a small-corpus baseline, not a scalable or multilingual full-text engine. `--langchain` uses the optional adapter after installing `.[langchain]`. The [reranking fixture comparison](docs/reranking-baseline.md) is a small reproducible example, not evidence of general improvement.
-
-Retrieved document text and questions are presented to the model as untrusted data, but prompting alone cannot prevent prompt injection. Returned citations are checked against retrieved source IDs and locations; this does not prove an answer is correct or supported by the cited passage. Review answers and sources before relying on them. The local index can contain sensitive document text and paths; keep it private. If you configure a nonlocal Ollama endpoint, your documents and questions are sent to that server.
-
-## Local model smoke test
-
-Ollama runs models locally. Install it for your operating system from [ollama.com/download](https://ollama.com/download) and start the Ollama application or service. In a terminal, download a small model and run a prompt:
-
-```sh
-ollama pull llama3.2:latest
-ollama run llama3.2:latest "Reply with the single word READY."
-```
-
-The first command downloads model data and requires network access and available disk space. The second should return text; model output can vary. Run `ollama list` to see installed models, and replace `llama3.2:latest` with another installed model if needed.
-
-If the command cannot connect, make sure the Ollama application or service is running. If the model does not fit your machine, choose a smaller compatible model. Consult the Ollama documentation for platform-specific setup.
-
-## Chat with BitToAgent
-
-After installing the project and starting Ollama, ask a single question:
-
-```sh
-bittoagent chat "Reply with the single word READY."
-```
-
-Actual local run with `llama3.2:latest`:
-
-```text
-$ bittoagent chat "Reply with the single word READY."
-READY
-```
-
-Responses may vary. Run `bittoagent chat` without a question for interactive chat; enter `/quit` or `/exit` to leave, or use Ctrl-D (Ctrl-Z then Enter on Windows). Up to ten completed turns are kept in memory for the session, plus the current question. History is discarded on exit and is bounded by turn count, not token count.
-
-Use `bittoagent chat --model MODEL --endpoint URL --timeout SECONDS "question"` to configure the model, Ollama server (default `http://127.0.0.1:11434`), and request timeout (default 60 seconds). Prompts and history are sent to the configured endpoint, so use a server you trust. If the server is unavailable, start Ollama; if the model is missing, use `ollama list` and pull the desired model. Increase the timeout if model loading is slow.
-
-Use `--context-budget` to limit an approximate context size (default 32000 UTF-8 bytes). Use `--show-context-estimate` to print the byte-based token proxy on stderr. This is not a model tokenizer and does not include message overhead; it may underestimate actual token use. The CLI discards the oldest complete turns first and rejects a system prompt and question that together exceed this budget.
-
-Use `--system "Your instruction"` to send a system instruction separately from user input. For Ollama, `--temperature 0.5` and `--max-output-tokens 256` configure inference, while `--stream` prints response fragments as they arrive. Streaming, temperature, and output limits currently apply only to the direct Ollama adapter; Ctrl-C cancels a streaming request. Other providers reject these options rather than silently ignoring them.
-
-For an optional LangChain Ollama implementation of the same chat interface, install `python -m pip install -e ".[langchain]"` and use `bittoagent chat --provider langchain-ollama "Hello"`. This requires a running Ollama server. The integration is optional; its dependencies are not required for the other providers.
-
-For Python integrations, `bittoagent.model.ModelClient` defines the text chat contract and `FakeModel` records calls without a server. `bittoagent.prompts.messages_for` separates system and user messages. `bittoagent.structured.parse_structured` validates JSON text against a caller-supplied Pydantic model and raises `ModelError` on invalid output; callers must instruct the model to return the desired schema. Parsing does not guarantee the factual accuracy of model output.
-
-### OpenAI provider (optional)
-
-To use a hosted OpenAI model, obtain an API key from the OpenAI platform and set `OPENAI_API_KEY` in your environment. For example, use `export OPENAI_API_KEY='your-key'` on macOS or Linux, or `$env:OPENAI_API_KEY='your-key'` in PowerShell. Keep keys out of files, commits, and shared terminal history; use your system's secure environment or secret manager when possible.
-
-Choose a model available to your API account and run:
-
-```sh
-bittoagent chat --provider openai --model YOUR_MODEL "Hello"
-```
-
-Omit the question for interactive mode. Requests send the prompt and session history to OpenAI and may incur usage charges; see [OpenAI API pricing](https://platform.openai.com/pricing/). This integration uses the Responses API with `store: false`, supports text responses only, and requires a network connection. The OpenAI endpoint is fixed. The API key is read from the environment and is not written to project files. Errors report the HTTP status without printing provider response bodies or credentials. Check the key, model access, and usage limits if authentication or a request fails. See the [OpenAI API documentation](https://platform.openai.com/docs/) for account setup and model availability.
-
-### Claude and other providers
-
-For Claude, set `ANTHROPIC_API_KEY` securely in your environment and select a model available to your account:
-
-```sh
-bittoagent chat --provider anthropic --model YOUR_CLAUDE_MODEL "Hello"
-```
-
-For APIs supporting the OpenAI-compatible **Chat Completions** format, select the base URL, model, and the name of the environment variable holding that provider's key. Set the key outside the command, for example with your system's secret manager; `--api-key-env` takes the variable's name, not the key itself.
-
-```sh
-# Grok via xAI
-bittoagent chat --provider compatible --endpoint https://api.x.ai/v1 --model YOUR_GROK_MODEL --api-key-env XAI_API_KEY "Hello"
-
-# Hugging Face Inference Providers
-bittoagent chat --provider compatible --endpoint https://router.huggingface.co/v1 --model YOUR_HF_MODEL --api-key-env HF_TOKEN "Hello"
-
-# An OpenCode Zen model that supports Chat Completions
-bittoagent chat --provider compatible --endpoint https://opencode.ai/zen/v1 --model YOUR_ZEN_MODEL --api-key-env OPENCODE_API_KEY "Hello"
-```
-
-For another compatible service, replace the endpoint, model, and environment variable name. If omitted, the key variable defaults to `BTA_API_KEY`. For an endpoint that requires no key, explicitly use `--no-api-key` instead. Remote compatible endpoints require HTTPS; HTTP is allowed only for localhost or loopback. Always verify the endpoint before sending it a key or conversation. Authentication headers are not forwarded on redirects. A custom endpoint is supported for `compatible` and Ollama only; the OpenAI and Anthropic integrations use their official endpoints.
-
-Provider APIs, available models, quotas, and prices differ and can change. Open-weight models are not necessarily free to run through a hosted service; check the provider's current terms and billing before use. OpenCode Zen models can use different API formats, so only its Chat Completions-compatible models work with this adapter. Cursor is an editor, not a generic model endpoint in this integration; use a provider's documented compatible API rather than assuming an editor subscription supplies API access. This integration supports text chat only, not streaming, tools, images, or arbitrary provider-specific API formats. See [Anthropic's API](https://platform.claude.com/docs/en/api/messages/create), [xAI's API](https://docs.x.ai/developers/model-capabilities/legacy/chat-completions), [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers/index), and [OpenCode Zen](https://opencode.ai/docs/zen/) for current details.
-
 ## IDE workflow
 
 The terminal commands work in any IDE. In VS Code, install the Python and Python Debugger extensions, select the virtual environment as the Python interpreter, then run the **BitToAgent: interactive chat** task or start the matching debug configuration. Both use the integrated terminal; Ollama must already be running.
+
+## Repository structure
+
+```text
+BitToAgent/
+├── AGENTS.md              # Guidance for contributors and coding agents
+├── LICENSE                # Apache License 2.0
+├── README.md
+├── pyproject.toml         # Package and development dependencies
+└── src/
+    └── bittoagent/        # Python package
+```
 
 ## License
 
