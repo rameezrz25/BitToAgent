@@ -3,7 +3,7 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 ## Project status
 
-This repository is at the initial skeleton stage. The first planned application is a local command-line chat client. The CLI currently supports a greeting; model integration is planned for later tickets.
+The first application is a command-line chat client for a locally running Ollama model or an OpenAI model. It supports one question or an interactive session with bounded, in-memory conversation history.
 
 ## Repository structure
 
@@ -52,9 +52,44 @@ ollama pull llama3.2:latest
 ollama run llama3.2:latest "Reply with the single word READY."
 ```
 
-The first command downloads model data and requires network access and available disk space. The second should return text; model output can vary. Run `ollama list` to see installed models, and replace `llama3.2:latest` with another installed model if needed. This smoke test uses Ollama directly; BitToAgent does not yet connect to it.
+The first command downloads model data and requires network access and available disk space. The second should return text; model output can vary. Run `ollama list` to see installed models, and replace `llama3.2:latest` with another installed model if needed.
 
 If the command cannot connect, make sure the Ollama application or service is running. If the model does not fit your machine, choose a smaller compatible model. Consult the Ollama documentation for platform-specific setup.
+
+## Chat with BitToAgent
+
+After installing the project and starting Ollama, ask a single question:
+
+```sh
+bittoagent chat "Reply with the single word READY."
+```
+
+Actual local run with `llama3.2:latest`:
+
+```text
+$ bittoagent chat "Reply with the single word READY."
+READY
+```
+
+Responses may vary. Run `bittoagent chat` without a question for interactive chat; enter `/quit` or `/exit` to leave, or use Ctrl-D (Ctrl-Z then Enter on Windows). Up to ten completed turns are kept in memory for the session, plus the current question. History is discarded on exit and is bounded by turn count, not token count.
+
+Use `bittoagent chat --model MODEL --endpoint URL --timeout SECONDS "question"` to configure the model, Ollama server (default `http://127.0.0.1:11434`), and request timeout (default 60 seconds). Prompts and history are sent to the configured endpoint, so use a server you trust. If the server is unavailable, start Ollama; if the model is missing, use `ollama list` and pull the desired model. Increase the timeout if model loading is slow.
+
+### OpenAI provider (optional)
+
+To use a hosted OpenAI model, obtain an API key from the OpenAI platform and set `OPENAI_API_KEY` in your environment. For example, use `export OPENAI_API_KEY='your-key'` on macOS or Linux, or `$env:OPENAI_API_KEY='your-key'` in PowerShell. Keep keys out of files, commits, and shared terminal history; use your system's secure environment or secret manager when possible.
+
+Choose a model available to your API account and run:
+
+```sh
+bittoagent chat --provider openai --model YOUR_MODEL "Hello"
+```
+
+Omit the question for interactive mode. Requests send the prompt and session history to OpenAI and may incur usage charges; see [OpenAI API pricing](https://platform.openai.com/pricing/). This integration uses the Responses API with `store: false`, supports text responses only, and requires a network connection. The OpenAI endpoint is fixed; `--endpoint` applies only to Ollama. The API key is read from the environment and is not written to project files. Errors report the HTTP status without printing provider response bodies or credentials. Check the key, model access, and usage limits if authentication or a request fails. See the [OpenAI API documentation](https://platform.openai.com/docs/) for account setup and model availability.
+
+## IDE workflow
+
+The terminal commands work in any IDE. In VS Code, install the Python and Python Debugger extensions, select the virtual environment as the Python interpreter, then run the **BitToAgent: interactive chat** task or start the matching debug configuration. Both use the integrated terminal; Ollama must already be running.
 
 ## License
 
