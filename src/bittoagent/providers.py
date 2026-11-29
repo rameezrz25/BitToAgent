@@ -87,7 +87,11 @@ class AnthropicClient:
     def chat(self, messages: list[dict[str, str]]) -> str:
         if not self.api_key.strip():
             raise ModelError("Set ANTHROPIC_API_KEY to use the Anthropic provider.")
-        result = send_json(ANTHROPIC_URL, {"model": self.model, "messages": messages, "max_tokens": 1024}, {"Authorization": f"Bearer {self.api_key}", "anthropic-version": "2026-10-21"}, self.timeout, "Anthropic")
+        body = {"model": self.model, "messages": [message for message in messages if message["role"] != "system"], "max_tokens": 1024}
+        system = [message["content"] for message in messages if message["role"] == "system"]
+        if system:
+            body["system"] = "\n".join(system)
+        result = send_json(ANTHROPIC_URL, body, {"Authorization": f"Bearer {self.api_key}", "anthropic-version": "2026-10-21"}, self.timeout, "Anthropic")
         try:
             parts = [block["text"] for block in result["content"] if block.get("type") == "text"]
             if not parts or not all(isinstance(part, str) for part in parts):

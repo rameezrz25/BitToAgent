@@ -95,6 +95,14 @@ Responses may vary. Run `bittoagent chat` without a question for interactive cha
 
 Use `bittoagent chat --model MODEL --endpoint URL --timeout SECONDS "question"` to configure the model, Ollama server (default `http://127.0.0.1:11434`), and request timeout (default 60 seconds). Prompts and history are sent to the configured endpoint, so use a server you trust. If the server is unavailable, start Ollama; if the model is missing, use `ollama list` and pull the desired model. Increase the timeout if model loading is slow.
 
+Use `--context-budget` to limit an approximate context size (default 32000 UTF-8 bytes). Use `--show-context-estimate` to print the byte-based token proxy on stderr. This is not a model tokenizer and does not include message overhead; it may underestimate actual token use. The CLI discards the oldest complete turns first and rejects a system prompt and question that together exceed this budget.
+
+Use `--system "Your instruction"` to send a system instruction separately from user input. For Ollama, `--temperature 0.5` and `--max-output-tokens 256` configure inference, while `--stream` prints response fragments as they arrive. Streaming, temperature, and output limits currently apply only to the direct Ollama adapter; Ctrl-C cancels a streaming request. Other providers reject these options rather than silently ignoring them.
+
+For an optional LangChain Ollama implementation of the same chat interface, install `python -m pip install -e ".[langchain]"` and use `bittoagent chat --provider langchain-ollama "Hello"`. This requires a running Ollama server. The integration is optional; its dependencies are not required for the other providers.
+
+For Python integrations, `bittoagent.model.ModelClient` defines the text chat contract and `FakeModel` records calls without a server. `bittoagent.prompts.messages_for` separates system and user messages. `bittoagent.structured.parse_structured` validates JSON text against a caller-supplied Pydantic model and raises `ModelError` on invalid output; callers must instruct the model to return the desired schema. Parsing does not guarantee the factual accuracy of model output.
+
 ### OpenAI provider (optional)
 
 To use a hosted OpenAI model, obtain an API key from the OpenAI platform and set `OPENAI_API_KEY` in your environment. For example, use `export OPENAI_API_KEY='your-key'` on macOS or Linux, or `$env:OPENAI_API_KEY='your-key'` in PowerShell. Keep keys out of files, commits, and shared terminal history; use your system's secure environment or secret manager when possible.
