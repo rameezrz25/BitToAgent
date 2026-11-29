@@ -41,7 +41,9 @@ bittoagent hello
 python -m pytest
 ```
 
-The command prints `Hello from BitToAgent!`. It uses Python's standard `argparse` module and does not need a model. The test runs the installed command without network access; CI downloads Python and dependencies during setup.
+The command prints `Hello from BitToAgent!`. It uses Python's standard `argparse` module and does not need a model. The tests run without network access after installation; GitHub Actions downloads Python and dependencies during setup.
+
+To optionally validate a completed milestone on GitHub, open **Actions → Milestone validation → Run workflow**, select the branch and enter the milestone name. The workflow runs only when started manually; the milestone name is a label for the run and does not verify milestone completion. Run tests locally for ongoing changes. The workflow must be present on the default branch before GitHub offers the manual run button.
 
 ## Local model smoke test
 

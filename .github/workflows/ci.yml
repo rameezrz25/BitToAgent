@@ -1,8 +1,13 @@
-name: CI
+name: Milestone validation
+run-name: "Validate milestone ${{ inputs.milestone }}"
 
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
+    inputs:
+      milestone:
+        description: "Milestone being validated (for example, v0.1)"
+        required: true
+        type: string
 
 jobs:
   test:
