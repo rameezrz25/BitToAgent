@@ -69,7 +69,7 @@ The initial [synthetic corpus](corpus/systems-debugging/) is a small set of trac
 
 The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance. Retrieval and answer generation will be added in later v0.3 tasks.
 
-For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. The caller provides the ID and chooses the file; this loader does not enforce a workspace sandbox or scan directories. PDF loading and retrieval are later tasks.
+For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. Install `python -m pip install -e ".[pdf]"` to use `load_pdf(path, source_id=...)`, which returns a document per page with one-based page numbers. PDF extraction handles embedded text, not images or OCR; malformed or encrypted files may fail. The caller provides the ID and chooses the file; these loaders do not enforce a workspace sandbox or scan directories. Retrieval is a later task.
 
 ## Local model smoke test
 
