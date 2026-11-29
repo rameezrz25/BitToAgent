@@ -21,9 +21,7 @@ htmlcov/
 
 # Editor and operating system files
 .idea/
-.vscode/*
-!.vscode/launch.json
-!.vscode/tasks.json
+.vscode/
 *.swp
 .DS_Store
 Thumbs.db
