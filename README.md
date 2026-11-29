@@ -3,7 +3,108 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 ## Project status
 
-The first application is a command-line chat client for a locally running Ollama model, OpenAI, Anthropic, or a compatible chat API. It supports one question or an interactive session with bounded, in-memory conversation history.
+The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama.
+
+## RAG data flow
+
+Retrieval-augmented generation (RAG) first indexes documents, then searches them for evidence when a question is asked. These are separate operations: index a file once, then ask multiple questions.
+
+```mermaid
+flowchart LR
+    subgraph INGEST["1. Ingestion — bittoagent ingest"]
+        direction TB
+        FILES["PDF, Markdown, text, or C files"] --> TYPE{"File type"}
+        TYPE -->|"PDF"| PDF["Extract pages; optional password and OCR"]
+        TYPE -->|"Text / Markdown"| TEXT["Read UTF-8 text"]
+        TYPE -->|"C"| CODE["Extract functions and line ranges"]
+        PDF --> CHUNK["Split into character chunks"]
+        TEXT --> CHUNK
+        CHUNK --> EMBED["Generate document embeddings"]
+        CODE --> EMBED
+        EMBED --> INDEX[("Chroma index\ntext + vectors + source metadata")]
+    end
+
+    subgraph QUERY["2. Question answering — bittoagent ask"]
+        direction TB
+        QUESTION["User question"] --> MODE{"Retrieval mode"}
+        MODE -->|"Semantic / hybrid"| SEM["Embed question; rank by similarity"]
+        MODE -->|"Keyword / hybrid"| KEY["Match terms and identifiers"]
+        SEM --> RANK["Fuse hybrid results; optionally rerank"]
+        KEY --> RANK
+        RANK --> FOUND{"Evidence found?"}
+        FOUND -->|"No"| NOEVIDENCE["Report missing evidence"]
+        FOUND -->|"Yes"| PROMPT["Send question and evidence to model"]
+        PROMPT --> CHECK{"Citations match retrieved sources?"}
+        CHECK -->|"Yes"| ANSWER["Return answer and source locations"]
+        CHECK -->|"No"| INVALID["Report unverifiable answer"]
+    end
+
+    INDEX --> SEM
+    INDEX --> KEY
+    classDef input fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef result fill:#fff7ed,stroke:#d97706,color:#78350f
+    class FILES,QUESTION input
+    class INDEX store
+    class ANSWER,NOEVIDENCE,INVALID result
+```
+
+## System architecture
+
+```mermaid
+flowchart LR
+    USER["Developer"] --> CLI
+    FILES["User-selected local files"] --> LOAD
+
+    subgraph APP["BitToAgent Python application"]
+        direction TB
+        CLI["Command-line interface"]
+        LOAD["Loaders and chunking"]
+        OCR["Optional PDF OCR"]
+        CPARSER["Optional C function parser"]
+        RETRIEVE["Semantic, keyword, hybrid and reranking"]
+        ANSWER["Prompt construction and citation validation"]
+        LC["Optional LangChain adapter"]
+        CHAT["Direct chat"]
+        CLI --> LOAD
+        CLI --> RETRIEVE
+        CLI --> CHAT
+        LOAD -.-> OCR
+        LOAD -.-> CPARSER
+        RETRIEVE --> ANSWER
+        CLI -.->|"Optional"| LC
+        LC -.-> RETRIEVE
+        LC -.-> ANSWER
+    end
+
+    subgraph DATA["Local storage"]
+        INDEX[("Chroma: chunks, vectors, source IDs, paths and locations")]
+    end
+
+    subgraph MODELS["Ollama endpoint — local by default"]
+        EMB["Embedding model"]
+        LLM["Chat model"]
+    end
+
+    LOAD -->|"Chunk text"| EMB
+    EMB -->|"Document vectors"| INDEX
+    LOAD -->|"Text and metadata"| INDEX
+    RETRIEVE -->|"Query for semantic search"| EMB
+    EMB -->|"Query vector"| RETRIEVE
+    INDEX -->|"Candidate chunks"| RETRIEVE
+    ANSWER <-->|"Evidence and model response"| LLM
+    CHAT <--> LLM
+    CHAT <--> HOSTED["Optional hosted chat APIs"]
+
+    classDef app fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef service fill:#fff7ed,stroke:#d97706,color:#78350f
+    class CLI,LOAD,OCR,CPARSER,RETRIEVE,ANSWER,LC,CHAT app
+    class INDEX store
+    class EMB,LLM,HOSTED service
+```
+
+The RAG path uses Ollama and a persistent local Chroma index; direct chat can also use hosted providers. A configured remote Ollama endpoint receives the supplied text and questions. The local index contains extracted text and source paths, so keep it private. Citations are checked against retrieved source locations, not verified for factual support; treating retrieved text as untrusted does not guarantee protection against prompt injection.
 
 ## Repository structure
 
@@ -67,7 +168,38 @@ A lightweight GitHub Actions check validates pull request titles when a PR is op
 
 The initial [synthetic corpus](corpus/systems-debugging/) is a small set of traceable teaching fixtures for memory, concurrency, Linux crashes, and a fictional UART register. Its [manifest](corpus/systems-debugging/manifest.json) records source IDs, known facts, example questions, provenance, and license. Run `python -m pytest tests/test_corpus.py` to check the corpus without a model or network.
 
-The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance. Retrieval and answer generation will be added in later v0.3 tasks.
+The broader domain roadmap includes C and C++ lifetimes and memory; processes, scheduling, and virtual memory; synchronization and thread safety; Linux crashes and debugging; CPU, memory, and cache performance; and interrupts, RTOS tasks, and embedded constraints. The initial examples do not cover the whole roadmap and should not be used as production diagnostic guidance.
+
+For programmatic ingestion, `bittoagent.documents.load_text(path, source_id=...)` reads one UTF-8 `.md` or `.txt` file and returns its text, source ID, and path. Install `python -m pip install -e ".[pdf]"` to use `load_pdf(path, source_id=...)`, which returns a document per page with one-based page numbers. The caller provides the ID and chooses the file; these loaders do not enforce a workspace sandbox or scan directories.
+
+`bittoagent.chunking.chunk_document` splits a document into fixed-size character chunks with configurable overlap. Each chunk retains its source ID, path, optional page, and character offsets. This simple baseline is not token-aware and may split sentences or code.
+
+`bittoagent.embeddings.OllamaEmbeddings` converts a list of texts into local vectors using an explicitly selected Ollama embedding model. Install that model separately and keep the model consistent for documents and queries. The adapter validates vector counts and dimensions and requests errors instead of silently truncating oversized inputs.
+
+`bittoagent.search.InMemoryIndex` ranks supplied chunk vectors using cosine similarity. The caller supplies embeddings for both chunks and queries and must use the same model for each. The index is held only in memory and has no persistence or model identity checks; it is a baseline for later work.
+
+## Ask questions about your documents
+
+Install the local RAG and PDF extras with a compatible Python environment, start Ollama, and install an embedding model and a chat model. For example:
+
+```sh
+python -m pip install -e ".[rag,pdf]"
+ollama pull all-minilm
+ollama pull llama3.2:latest
+
+bittoagent ingest "path/to/manual.pdf" --index .bittoagent/manual-index --embedding-model all-minilm
+bittoagent ask "What does the manual say about startup?" --index .bittoagent/manual-index --embedding-model all-minilm --model llama3.2:latest
+```
+
+`ingest` accepts one or more local PDF, `.md`, `.txt`, or `.c` files. The index stores text, vectors, source IDs, and file paths locally. IDs are generated from each file's path unless `--source-id` is specified for a single file; moving a file changes its automatic ID. Existing source IDs are rejected rather than silently replacing data: use a new index or a different ID for an updated document. Use the same embedding model for ingestion and queries. Models and dependencies must be downloaded separately; an embedding model can reject chunks exceeding its context window, in which case reduce `--chunk-size` and `--overlap`. Chroma also limits the number of chunks per ingestion; very large inputs may need to be split into smaller files or batches.
+
+The default PDF path extracts embedded text. For scanned pages, install `python -m pip install -e ".[ocr]"` and add `--ocr` to `ingest`; OCR normally runs only on pages without embedded text. Use `--ocr-all` for mixed-content pages: it appends OCR to embedded text and may duplicate content. OCR can be inaccurate, and blank or unreadable pages are reported. For a password-protected PDF, put its password in an environment variable and provide the variable name with `--pdf-password-env VARIABLE_NAME`; do not put passwords in command arguments or committed files. Malformed PDFs, unsupported encryption, poor scans, or unsupported OCR languages can still fail. Only index documents you are authorized to use, and treat PDFs as untrusted input.
+
+For C functions, install `python -m pip install -e ".[code]"`; each parsed function retains its file and line metadata. The parser handles C, not C++, and rejects syntax errors or unsupported preprocessing. Chroma and OCR have native dependencies; Python 3.12 was used for local testing, while installation failed on Python 3.15 due to an unavailable `onnxruntime` distribution.
+
+`ask` accepts `--retrieval semantic`, `keyword`, or `hybrid`; the optional `--rerank` applies a simple lexical reranker. Keyword search reads the stored chunks into memory and matches ASCII words and identifiers; it is a small-corpus baseline, not a scalable or multilingual full-text engine. `--langchain` uses the optional adapter after installing `.[langchain]`. The [reranking fixture comparison](docs/reranking-baseline.md) is a small reproducible example, not evidence of general improvement.
+
+Retrieved document text and questions are presented to the model as untrusted data, but prompting alone cannot prevent prompt injection. Returned citations are checked against retrieved source IDs and locations; this does not prove an answer is correct or supported by the cited passage. Review answers and sources before relying on them. The local index can contain sensitive document text and paths; keep it private. If you configure a nonlocal Ollama endpoint, your documents and questions are sent to that server.
 
 ## Local model smoke test
 

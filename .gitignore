@@ -30,3 +30,6 @@ Thumbs.db
 
 # Local planning notes
 /Plan.md
+
+# Local RAG indexes may contain user documents
+.bittoagent/

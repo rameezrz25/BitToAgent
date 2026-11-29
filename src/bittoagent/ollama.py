@@ -11,16 +11,19 @@ from bittoagent.settings import InferenceSettings
 
 
 class OllamaClient:
-    def __init__(self, endpoint: str = "http://127.0.0.1:11434", model: str = "llama3.2:latest", timeout: float = 60.0, settings: InferenceSettings | None = None):
+    def __init__(self, endpoint: str = "http://127.0.0.1:11434", model: str = "llama3.2:latest", timeout: float = 60.0, settings: InferenceSettings | None = None, json_mode: bool | dict = False):
         if timeout <= 0:
             raise ValueError("Timeout must be positive")
         self.endpoint = endpoint.rstrip("/")
         self.model = model
         self.timeout = timeout
         self.settings = settings or InferenceSettings()
+        self.json_mode = json_mode
 
     def chat(self, messages: list[dict[str, str]]) -> str:
         body = {"model": self.model, "messages": messages, "stream": False}
+        if self.json_mode:
+            body["format"] = self.json_mode if isinstance(self.json_mode, dict) else "json"
         if options := self.settings.ollama_options():
             body["options"] = options
         payload = json.dumps(body).encode("utf-8")
