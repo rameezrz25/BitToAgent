@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "license": "Apache-2.0",
+  "origin": "Original synthetic examples created for BitToAgent; no real hardware or proprietary documents.",
+  "documents": [
+    {"source_id": "SYS-C-MEM-001", "path": "c_memory.md", "known_fact": "Accessing the buffer after it has been freed is a use-after-free error."},
+    {"source_id": "SYS-THREAD-001", "path": "thread_deadlock.md", "known_fact": "Neither thread can proceed while both keep their first mutex, forming a deadlock."},
+    {"source_id": "SYS-LINUX-001", "path": "linux_crash.md", "known_fact": "A debugger can inspect the stack trace and the pointer value, but a stack trace alone does not prove the root cause."},
+    {"source_id": "SYS-UART-001", "path": "uart_fixture.md", "known_fact": "A value of `0x03` therefore indicates both `RX_READY` and `OVERRUN` in this fixture."}
+  ],
+  "examples": [
+    {"question": "What is accessing freed memory called?", "expected_source_ids": ["SYS-C-MEM-001"]},
+    {"question": "Why are Alpha and Beta threads unable to proceed?", "expected_source_ids": ["SYS-THREAD-001"]},
+    {"question": "What can a core dump help inspect in the crash example?", "expected_source_ids": ["SYS-LINUX-001"]},
+    {"question": "What does UART STATUS 0x03 indicate?", "expected_source_ids": ["SYS-UART-001"]}
+  ]
+}
