@@ -9,10 +9,10 @@ The application includes a command-line chat client and a local document questio
 
 Retrieval-augmented generation (RAG) first indexes documents, then searches them for evidence when a question is asked. These are separate operations: index a file once, then ask multiple questions.
 
+### 1. Ingest documents
+
 ```mermaid
-flowchart LR
-    subgraph INGEST["1. Ingestion — bittoagent ingest"]
-        direction TB
+flowchart TB
         FILES["PDF, Markdown, text, or C files"] --> TYPE{"File type"}
         TYPE -->|"PDF"| PDF["Extract pages; optional password and OCR"]
         TYPE -->|"Text / Markdown"| TEXT["Read UTF-8 text"]
@@ -22,10 +22,19 @@ flowchart LR
         CHUNK --> EMBED["Generate document embeddings"]
         CODE --> EMBED
         EMBED --> INDEX[("Chroma index\ntext + vectors + source metadata")]
-    end
+    classDef input fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
+    class FILES input
+    class INDEX store
+```
 
-    subgraph QUERY["2. Question answering — bittoagent ask"]
-        direction TB
+### 2. Ask questions
+
+The question-answering flow reads the index created during ingestion.
+
+```mermaid
+flowchart TB
+        INDEX[("Chroma index")]
         QUESTION["User question"] --> MODE{"Retrieval mode"}
         MODE -->|"Semantic / hybrid"| SEM["Embed question; rank by similarity"]
         MODE -->|"Keyword / hybrid"| KEY["Match terms and identifiers"]
@@ -37,22 +46,22 @@ flowchart LR
         PROMPT --> CHECK{"Citations match retrieved sources?"}
         CHECK -->|"Yes"| ANSWER["Return answer and source locations"]
         CHECK -->|"No"| INVALID["Report unverifiable answer"]
-    end
-
     INDEX --> SEM
     INDEX --> KEY
     classDef input fill:#e8f1ff,stroke:#2563eb,color:#172554
     classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
     classDef result fill:#fff7ed,stroke:#d97706,color:#78350f
-    class FILES,QUESTION input
+    class QUESTION input
     class INDEX store
     class ANSWER,NOEVIDENCE,INVALID result
 ```
 
 ## System architecture
 
+### Document question answering
+
 ```mermaid
-flowchart LR
+flowchart TB
     USER["Developer"] --> CLI
     FILES["User-selected local files"] --> LOAD
 
@@ -65,10 +74,8 @@ flowchart LR
         RETRIEVE["Semantic, keyword, hybrid and reranking"]
         ANSWER["Prompt construction and citation validation"]
         LC["Optional LangChain adapter"]
-        CHAT["Direct chat"]
         CLI --> LOAD
         CLI --> RETRIEVE
-        CLI --> CHAT
         LOAD -.-> OCR
         LOAD -.-> CPARSER
         RETRIEVE --> ANSWER
@@ -93,15 +100,28 @@ flowchart LR
     EMB -->|"Query vector"| RETRIEVE
     INDEX -->|"Candidate chunks"| RETRIEVE
     ANSWER <-->|"Evidence and model response"| LLM
-    CHAT <--> LLM
-    CHAT <--> HOSTED["Optional hosted chat APIs"]
 
     classDef app fill:#e8f1ff,stroke:#2563eb,color:#172554
     classDef store fill:#ecfdf5,stroke:#059669,color:#064e3b
     classDef service fill:#fff7ed,stroke:#d97706,color:#78350f
-    class CLI,LOAD,OCR,CPARSER,RETRIEVE,ANSWER,LC,CHAT app
+    class CLI,LOAD,OCR,CPARSER,RETRIEVE,ANSWER,LC app
     class INDEX store
-    class EMB,LLM,HOSTED service
+    class EMB,LLM service
+```
+
+### Direct chat
+
+```mermaid
+flowchart TB
+    USER["Developer"] --> CLI["Command-line interface"]
+    CLI --> CHAT["Direct chat"]
+    CHAT <--> OLLAMA["Ollama endpoint — local by default"]
+    CHAT <--> HOSTED["Optional hosted chat APIs"]
+
+    classDef app fill:#e8f1ff,stroke:#2563eb,color:#172554
+    classDef service fill:#fff7ed,stroke:#d97706,color:#78350f
+    class CLI,CHAT app
+    class OLLAMA,HOSTED service
 ```
 
 The RAG path uses Ollama and a persistent local Chroma index; direct chat can also use hosted providers. A configured remote Ollama endpoint receives the supplied text and questions. The local index contains extracted text and source paths, so keep it private. Citations are checked against retrieved source locations, not verified for factual support; treating retrieved text as untrusted does not guarantee protection against prompt injection.
