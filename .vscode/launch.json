@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "BitToAgent: interactive chat",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "bittoagent",
+      "args": ["chat"],
+      "console": "integratedTerminal"
+    }
+  ]
+}
