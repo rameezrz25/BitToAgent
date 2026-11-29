@@ -7,3 +7,4 @@
 - Do not commit secrets, private data, virtual environments, or generated files.
 - Do not introduce tool execution or external services without the controls and approval appropriate to the task.
 - Explain changes, checks performed, and any limitations in the pull request.
+- Use `BTA-123: Short action` for commit subjects and pull request titles. For multiple tickets, use `BTA-123, BTA-124: Short action`. Include the relevant GitHub issue-closing references in the pull request description. Git-generated merge and revert messages may use Git's default format.
