@@ -19,11 +19,21 @@ BitToAgent/
 
 ## Development setup
 
-Python 3.11 or newer and pip are required. Open the repository root in any editor or terminal, then create a virtual environment:
+Python 3.11 or newer and pip are required. Open the repository root in any editor or terminal and check your Python version first:
+
+```sh
+python3 --version
+```
+
+On Windows, use `py --version` instead. If the displayed version is older than 3.11, install a supported Python version and select its executable explicitly. For example, use `python3.12` on macOS or Linux if Python 3.12 is installed, or `py -3.12` on Windows. Replace these examples with the supported version installed on your system.
+
+Create a virtual environment with the supported interpreter. For example, if `python3 --version` reports 3.11 or newer:
 
 ```sh
 python3 -m venv .venv
 ```
+
+If `python3` is too old, use `python3.12 -m venv .venv` instead, substituting your installed version. On Windows, for example, use `py -3.12 -m venv .venv`.
 
 Activate it using `source .venv/bin/activate` on macOS or Linux, or `.venv\Scripts\activate` in Windows Command Prompt (`.venv\Scripts\Activate.ps1` in PowerShell). Install the package and its pinned direct development dependencies:
 
@@ -31,6 +41,8 @@ Activate it using `source .venv/bin/activate` on macOS or Linux, or `.venv\Scrip
 python -m pip install -e ".[dev]"
 python -c "import bittoagent; print(bittoagent.__file__)"
 ```
+
+If editable installation fails with an outdated pip, run `python -m pip install --upgrade pip` in the activated environment and retry. Upgrading pip requires network access.
 
 The displayed path should point to `src/bittoagent`. Editable installation uses the source files directly, so changes are available without reinstalling. The pytest version is pinned; transitive and build dependencies are not locked.
 
