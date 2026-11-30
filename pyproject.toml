@@ -16,6 +16,7 @@ bittoagent = "bittoagent.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest==9.0.2", "pypdf[crypto]==6.21.4", "reportlab==4.5.1"]
+mcp = ["mcp>=1.9,<2"]
 langchain = ["langchain-ollama>=1,<2"]
 pdf = ["pypdf[crypto]>=6,<7"]
 rag = ["chromadb>=1.5.9,<2"]
