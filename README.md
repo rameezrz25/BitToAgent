@@ -3,7 +3,7 @@ An open-source, hands-on Agentic AI learning and development framework for syste
 
 ## Project status
 
-The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama. Optional local tools and an MCP server demonstrate the fictional UART fixture.
+The application includes a command-line chat client and a local document question-answering workflow. Chat supports Ollama, OpenAI, Anthropic, and compatible APIs; document RAG currently uses Ollama. Optional local tools, an MCP server, and an agent workflow demonstrate fictional UART fixtures.
 
 ## Quick start
 
@@ -193,6 +193,67 @@ print(asyncio.run(client.call("decode_register_tool", {"value": 3})))
 The client checks the approved tool and schema before each call and rejects error or invalid structured results. A schema pin does not verify the executable or its behavior, sandbox it, or prevent a trusted server from changing its behavior. Keep configuration under your control and run only servers you trust. The server and client require the optional MCP dependency; the rest of the application does not.
 
 Run the local and MCP checks with `python -m pip install -e ".[dev,mcp]"` followed by `python -m pytest tests/test_tools_mcp.py`. These tests start a local subprocess but need no model or network after installation.
+
+## Agentic workflow
+
+The optional LangGraph example diagnoses a **fictional** UART clock-disabled scenario. It demonstrates planning, retrieval, tool use, bounded execution, evidence checks, and a separate human approval step. It does not connect to hardware or make hardware writes.
+
+Install and run a deterministic offline example from the repository root:
+
+```sh
+python -m pip install -e ".[agent]"
+python - <<'PYCODE'
+import json
+from bittoagent.firmware_workflow import CLOCK_SOURCE, DOC_SOURCE, run_firmware_workflow
+from bittoagent.tools import default_registry
+
+class ExampleModel:
+    def __init__(self):
+        self.steps = iter([
+            {"action": "retrieve"},
+            {"action": "tool", "name": "decode_register", "arguments": {"value": 0}},
+            {"action": "final", "citations": [CLOCK_SOURCE, DOC_SOURCE]},
+        ])
+
+    def chat(self, messages):
+        return json.dumps(next(self.steps))
+
+result = run_firmware_workflow(ExampleModel(), "Why is the synthetic UART silent?", default_registry())
+print(result["status"], result["report"])
+print("Sources:", result["citations"])
+PYCODE
+```
+
+The graph calls the supplied model through the existing `ModelClient.chat` interface. It expects a JSON action rather than provider-native tool calls; model behavior varies, and invalid plans stop the workflow. The default retrieval function supplies two synthetic fixture facts; callers can inject another retriever, but the built-in verifier only recognizes the exact UART clock fixture and its two source IDs. Missing or mismatched evidence produces an uncertain report. This narrow check is not a general factuality or source-trust verifier.
+
+```mermaid
+flowchart TB
+    REQUEST["Question"] --> PLAN["Planner with step limits"]
+    PLAN -->|"Retrieve"| RETRIEVE["Retrieve evidence; bounded transient retries"]
+    PLAN -->|"Tool"| TOOL["Validate and run registered tool"]
+    RETRIEVE --> PLAN
+    TOOL --> PLAN
+    PLAN -->|"Final"| VERIFY["Verify fixture evidence and citations"]
+    VERIFY --> REPORT["Diagnosis or uncertainty"]
+    PLAN -->|"Simulated write"| APPROVAL["Pause for explicit approval"]
+    APPROVAL --> SIMULATE["Simulate only after approval"]
+```
+
+For a proposed simulated write, create a `SimulationApproval` and pass it as `approval=gate` to `run_firmware_workflow`. If the result has `status == "approval_required"`, present its `approval_request` to a person. After their decision, call `resume_simulation(gate, result["approval_request"], approved=True)` or pass `approved=False` to deny. Approval applies once to the exact `UART_CLOCK` arguments, and the result is only a simulation. Approval records live in memory and are lost on restart; they are not user authentication or a durable approval system. A changed request requires new approval.
+
+```python
+from bittoagent.approval import SimulationApproval
+from bittoagent.firmware_workflow import resume_simulation
+
+gate = SimulationApproval()
+# Pass approval=gate when running the workflow. If it pauses, show the
+# approval_request to a person and use their explicit decision here:
+# outcome = resume_simulation(gate, result["approval_request"], approved=True)
+```
+
+The plain Python `run_agent` example supports bounded tool calls without LangGraph. Both workflows execute only when explicitly invoked; register only trusted, read-only tools, since the registry itself does not classify side effects. A malicious model or untrusted retrieved text can still influence its choices. The approval gate applies only to the fixed simulated-write action, not arbitrary tools. Model calls and retrievers supplied by callers may use external services, according to their own configuration.
+
+Run `python -m pip install -e ".[dev,agent]"` and `python -m pytest tests/test_agent_workflow.py` to test the agent examples without a model or network after installation. The manual milestone workflow also installs the agent extra.
 
 ## RAG data flow
 
